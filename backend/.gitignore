@@ -6,3 +6,6 @@ node_modules/
 # Firebase emulator exports and debug logs
 emulator-data/
 *-debug.log
+# Mosquitto users and runtime data
+mosquitto/passwd
+mosquitto/data/
