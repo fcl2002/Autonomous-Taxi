@@ -12,7 +12,7 @@ export type RideStatus = (typeof RIDE_STATUSES)[number];
 export const NEXT: Record<RideStatus, RideStatus[]> = {
   requested: ["queued", "failed", "cancelled"],
   queued: ["assigned", "cancelled"],
-  assigned: ["to_pickup"],
+  assigned: ["to_pickup", "failed"], // failed: the vehicle refused or never answered the mission
   to_pickup: ["at_pickup"],
   at_pickup: ["to_destination"],
   to_destination: ["completed"],
@@ -23,3 +23,12 @@ export const NEXT: Record<RideStatus, RideStatus[]> = {
 
 /** A ride with no way forward has ended. */
 export const isTerminal = (status: RideStatus) => NEXT[status].length === 0;
+
+// Stages the vehicle reports, in order. A report may skip stages (after a connection drop) but never go back.
+export const VEHICLE_STAGES: RideStatus[] = ["assigned", "to_pickup", "at_pickup", "to_destination", "completed"];
+
+/** True when a vehicle report moves the ride forward; repeats, old reports and anything after the end are ignored. */
+export function isForward(from: RideStatus, to: RideStatus) {
+  const [a, b] = [VEHICLE_STAGES.indexOf(from), VEHICLE_STAGES.indexOf(to)];
+  return a >= 0 && b > a;
+}

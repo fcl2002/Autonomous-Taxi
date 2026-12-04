@@ -1,10 +1,10 @@
 // Pure dispatch rules for one vehicle (docs/contracts/rides.md). No Firebase here, so it is checkable on its own.
-import { isTerminal, NEXT, RIDE_STATUSES, type RideStatus } from "../../vazy-app/src/constants/ride-status.ts";
+import { isForward, isTerminal, NEXT, RIDE_STATUSES, type RideStatus } from "../../vazy-app/src/constants/ride-status.ts";
 import { STOP_IDS } from "./stops.ts";
 
 export const MAX_WAIT_MS = 10 * 60 * 1000;
 
-export { NEXT };
+export { isForward, NEXT };
 export type Status = RideStatus;
 export const ACTIVE: Status[] = RIDE_STATUSES.filter((status) => !isTerminal(status));
 /** Statuses where the vehicle is working on the ride. */

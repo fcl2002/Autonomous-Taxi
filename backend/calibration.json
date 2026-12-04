@@ -1,0 +1,7 @@
+{
+  "note": "PLACEHOLDER: the vehicle team replaces both points with two places measured in their map frame (local, meters) and in WGS84 (lngLat). Two stops are easiest; see specs/012-vehicle-link/quickstart.md.",
+  "points": [
+    { "local": [0, 0], "lngLat": [2.3578988, 48.847436] },
+    { "local": [116.2, -57.3], "lngLat": [2.3594867, 48.8469206] }
+  ]
+}
