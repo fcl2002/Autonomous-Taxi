@@ -1,6 +1,6 @@
-# Vazy backend (to be built)
+# Vazy backend
 
-Nothing here is implemented yet. This is the build list for Firebase, the backend service and the MQTT link to the vehicle, based on the app as of 2026-11-16 (branch `vazy-ui`).
+The ride orchestrator, Firestore rules and the MQTT link to the vehicle. The build list below tracks what is done.
 
 Before you design anything, read [`.specify/memory/constitution.md`](../.specify/memory/constitution.md). It is binding. The rules that matter most here:
 
@@ -20,26 +20,34 @@ backend/
   firebase.json            Firestore rules + emulator config
   firestore.rules          client access (users, rides; vehicles denied)
   firestore.rules.test.ts  allowed/denied cases, run in the emulator
-  smoke.check.ts           end-to-end: backend + 10x fake vehicle against the emulator
+  smoke.check.ts           end-to-end: simulator, then MQTT (in-process broker + fake vehicle), against the emulator
+  calibration.json         vehicle map <-> lng/lat, two reference points (vehicle team fills in)
+  mosquitto/               broker config + ACL templates (passwd and data stay gitignored)
   src/
     index.ts               ride orchestrator: validate, queue, assign, restart recovery
     dispatch.ts            pure rules: pickNext, queuePositions, NEXT transitions
     dispatch.check.ts      assert check for dispatch.ts
-    simulator.ts           fake vehicle (SIMULATE_VEHICLE=1); MQTT adapter replaces it
+    simulator.ts           built-in fake vehicle (SIMULATE_VEHICLE=1)
+    mqtt.ts                MQTT link to the real vehicle: missions out, events/position/presence in
+    geo.ts                 calibration: vehicle map (meters) <-> lng/lat
+    fake-vehicle.ts        stand-in for the Pi's MQTT node (npm run fake-vehicle)
     stops.ts               stop ids, imported from vazy-app/src/constants/stops.ts (single source)
 ```
 
-Contracts: [`users`](../specs/011-passenger-profile/contracts/users.md), [`rides`](../docs/contracts/rides.md). Sequence: [`docs/sequence_diagram.md`](../docs/sequence_diagram.md).
-
-Still to add: `src/mqtt.ts` (publish missions, consume Pi events) and a standalone Pi simulator, when the vehicle link starts.
+Contracts: [`users`](../specs/011-passenger-profile/contracts/users.md), [`rides`](../docs/contracts/rides.md), [`vehicle MQTT`](../specs/012-vehicle-link/contracts/vehicle-mqtt.md) (what the Pi implements). Sequence: [`docs/sequence_diagram.md`](../docs/sequence_diagram.md).
 
 ## Run
 
 1. Firebase console → Project settings → Service accounts → **Generate new private key**. Save it as `backend/service-account.json`. It's gitignored; never commit or share it.
-2. Create `backend/.env`:
+2. Create `backend/.env`, choosing the vehicle link:
    ```bash
    GOOGLE_APPLICATION_CREDENTIALS=./service-account.json
+   # Built-in simulator:
    SIMULATE_VEHICLE=1
+   # …or the real vehicle (remove SIMULATE_VEHICLE). Broker setup: specs/012-vehicle-link/quickstart.md
+   # MQTT_URL=mqtt://localhost:1883
+   # MQTT_USERNAME=backend
+   # MQTT_PASSWORD=...
    ```
 3. Run:
    ```bash
@@ -47,9 +55,10 @@ Still to add: `src/mqtt.ts` (publish missions, consume Pi events) and a standalo
    npm install
    npm run check        # dispatch rule
    npm run test:rules   # needs JDK 21+ on JAVA_HOME
-   npm run test:smoke   # whole ride flow in the emulator, ~30 s
+   npm run test:smoke   # whole ride flow in the emulator, simulator then MQTT, ~1 min
    npx firebase deploy --only firestore:rules   # after any change to the rules
-   npm start            # "vazy-backend: 9 stops, vehicle simulator on"
+   npm start            # "vazy-backend: 9 stops, vehicle link: simulator|mqtt"
+   npm run fake-vehicle # optional: stand-in Pi against a real broker (VEHICLE_USERNAME/VEHICLE_PASSWORD)
    ```
 
 Keep exactly one `npm start` running: the backend assumes it is the only dispatcher.
@@ -136,29 +145,29 @@ assigned ──► to_pickup ──► at_pickup ──► to_destination ──
   - a vehicle is available
 
   Every valid request is accepted into the queue (`queued`); invalid ones become `failed` with a `failureReason`. When the vehicle is free, the next ride is chosen by `pickNext` (nearest pickup ahead on the loop, unless someone waited over 10 min) and set to `assigned`.
-- [ ] Publish the mission to MQTT with `rideId`, `originStopId`, `destinationStopId` and `schemaVersion`.
-- [ ] Consume the Pi's events, check each one is an allowed transition, and update the ride status.
-- [ ] **Idempotency**: deduplicate by `rideId` plus event sequence or id, and ignore stale or out-of-order transitions.
-- [ ] **Timeouts**: if there is no acknowledgement or heartbeat from the vehicle, mark the ride `failed` and free the vehicle.
+- [x] Publish the mission to MQTT with `rideId`, `originStopId`, `destinationStopId` and the contract version `v`.
+- [x] Consume the Pi's events, check each one moves the ride forward, and update the ride status.
+- [x] **Idempotency**: missions are idempotent by `rideId`; stage reports only move forward, so stale or out-of-order ones are ignored.
+- [x] **Timeouts**: no acceptance within 30 s fails the ride (`vehicle_unreachable`) and frees the vehicle; presence (last will) tracks online/offline.
 - [x] **Restart recovery**: on startup, reload the non-terminal rides and reconcile them with the vehicle state.
 - [ ] Write structured logs that include the correlation id and never contain secrets or personal data.
 
 ### 6. MQTT
 
-- [ ] Run a broker (for example Mosquitto) with authentication and TLS, plus per-client ACLs: the backend publishes commands and the Pi publishes events.
-- [ ] Topics, versioned. These are a proposal:
-  - `vazy/v1/vehicles/{vehicleId}/missions` (backend → Pi)
-  - `vazy/v1/vehicles/{vehicleId}/events` (Pi → backend)
+- [x] Mosquitto with authentication and per-client ACLs (`mosquitto/`). No TLS: Tailscale encrypts the link (shortcut noted in the config).
+- [x] Topics, versioned ([contract](../specs/012-vehicle-link/contracts/vehicle-mqtt.md)):
+  - `vazy/v1/vehicles/{vehicleId}/mission` (backend → Pi)
+  - `vazy/v1/vehicles/{vehicleId}/events` and `…/position` (Pi → backend)
   - `vazy/v1/vehicles/{vehicleId}/presence`, carrying an LWT `offline` message
-- [ ] Use QoS 1 with a deduplication key in every payload, and validate payloads on both ends.
-- [ ] **Vehicle simulator**: a small script that plays the Pi's role, so the whole flow can be demonstrated before any hardware is involved.
+- [x] QoS 1 with persistent sessions; payloads validated on receipt (`v`, required fields).
+- [x] **Vehicle simulator**: `src/fake-vehicle.ts` plays the Pi's role over MQTT.
 
 ### 7. Checks (the smallest set that catches regressions)
 
 - [x] Rules tests against the emulator, covering the allowed and denied cases above (`npm run test:rules`).
 - [x] A unit check of the dispatch rule and the transition table (`npm run check`).
 - [ ] Payload validation checks for the ride record and the MQTT messages.
-- [ ] An end-to-end demo with the simulator:
+- [x] An end-to-end check (`npm run test:smoke`), simulator and MQTT:
   - the happy path
   - invalid stop ids
   - a duplicate message
