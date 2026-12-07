@@ -126,13 +126,15 @@ try {
     assert.equal((await r2.get()).get("failureReason"), "vehicle_refused");
 
     // Connection drop mid-ride: the ride goes on, the passenger sees offline then online, and it completes.
-    const r3 = await request("cal", "faculte", "west-path");
+    // The car is at west-path after r1; atrium-cafe is 8 stops ahead, so the ride is mid-way long enough to drop.
+    const r3 = await request("cal", "atrium-cafe", "west-path");
     const online: boolean[] = [];
     const stop = r3.onSnapshot((snap) => {
       const value = snap.get("vehicleOnline");
       if (typeof value === "boolean" && online.at(-1) !== value) online.push(value);
     });
-    await waitFor(r3, (s) => s === "to_pickup", "r3 to_pickup");
+    // Any moving stage will do: polling for one exact short stage was flaky on slower CI machines.
+    await waitFor(r3, (s) => ["to_pickup", "at_pickup", "to_destination"].includes(s), "r3 under way");
     fake.drop(3000);
     assert.equal(await waitFor(r3, ended, "r3"), "completed");
     stop();
