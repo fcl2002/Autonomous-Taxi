@@ -17,6 +17,10 @@ export type Ride = {
   /** When the current step should end, in ms (backend clock), and when it started. */
   etaAt?: number | null;
   updatedAt?: { toMillis(): number } | null;
+  /** False while the real vehicle is disconnected from the ride service (it keeps driving). */
+  vehicleOnline?: boolean;
+  /** Live vehicle position from the real vehicle, at most once per second. */
+  vehicleLngLat?: [number, number] | null;
 };
 
 export function requestRide(passengerUid: string, originStopId: string, destinationStopId: string) {

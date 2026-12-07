@@ -17,6 +17,7 @@ import { RideStatus } from "@/components/ride-status";
 import { ThemedButton } from "@/components/themed-button";
 import { ThemedText } from "@/components/themed-text";
 import { type LngLat, STOPS } from "@/constants/circuit";
+import { VEHICLE_STAGES } from "@/constants/ride-status";
 import { PICKUP } from "@/constants/pickup";
 import { Colors, Fonts } from "@/constants/theme";
 import { auth } from "@/lib/firebase";
@@ -53,7 +54,13 @@ export default function MapScreen() {
   const uid = auth.currentUser?.uid;
   const [ride, dismissRide] = useCurrentRide(uid);
   const [now, setNow] = useState(Date.now);
-  const moving = ride?.status === "to_pickup" || ride?.status === "at_pickup" || ride?.status === "to_destination";
+  // Tick while the vehicle has the ride: countdown, estimated car, and the "not live" check.
+  const moving = !!ride && VEHICLE_STAGES.includes(ride.status) && ride.status !== "completed";
+  // Phone time of the last live position change (never compares phone and server clocks).
+  const livePosition = ride?.vehicleLngLat?.join(",");
+  const [live, setLive] = useState({ position: "", at: 0 });
+  if (livePosition && livePosition !== live.position) setLive({ position: livePosition, at: now });
+  const notLive = !!livePosition && now - live.at > 10_000;
 
   // While a ride exists, the map shows that ride's stops instead of the picker's.
   const shownOriginId = ride?.originStopId ?? originId;
@@ -65,7 +72,9 @@ export default function MapScreen() {
   // Simulated vehicle position: along its current leg, by how much of the step's time has passed.
   const carStop = STOPS.findIndex((stop) => stop.id === ride?.vehicleStopId);
   let car: LngLat | null = null;
-  if (ride && origin >= 0) {
+  if (ride?.vehicleLngLat && moving) {
+    car = ride.vehicleLngLat;
+  } else if (ride && origin >= 0) {
     const started = ride.updatedAt?.toMillis() ?? now;
     const done = ride.etaAt && ride.etaAt > started ? (now - started) / (ride.etaAt - started) : 1;
     if ((ride.status === "assigned" || ride.status === "to_pickup") && carStop >= 0) {
@@ -226,7 +235,11 @@ export default function MapScreen() {
 
         {car && (
           <Marker id="vehicle" lngLat={car}>
-            <View accessibilityLabel="Vazy vehicle" accessible style={styles.vehicle}>
+            <View
+              accessibilityLabel={notLive ? "Vazy vehicle, position not live" : "Vazy vehicle"}
+              accessible
+              style={[styles.vehicle, notLive && styles.notLive]}
+            >
               <SymbolView name={{ ios: "car.fill", android: "directions_car", web: "directions_car" }} size={22} tintColor="#FFFFFF" />
             </View>
           </Marker>
@@ -515,6 +528,9 @@ const styles = StyleSheet.create({
   },
   requestButton: {
     marginTop: 16,
+  },
+  notLive: {
+    opacity: 0.5,
   },
   vehicle: {
     width: 36,
