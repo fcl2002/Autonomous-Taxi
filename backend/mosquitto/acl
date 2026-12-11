@@ -1,0 +1,12 @@
+# Least privilege per client (constitution IV). The backend sends missions; the vehicle reports.
+user backend
+topic write vazy/v1/vehicles/+/mission
+topic read vazy/v1/vehicles/+/events
+topic read vazy/v1/vehicles/+/position
+topic read vazy/v1/vehicles/+/presence
+
+user vazy-1
+topic read vazy/v1/vehicles/vazy-1/mission
+topic write vazy/v1/vehicles/vazy-1/events
+topic write vazy/v1/vehicles/vazy-1/position
+topic write vazy/v1/vehicles/vazy-1/presence

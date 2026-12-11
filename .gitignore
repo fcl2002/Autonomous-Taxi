@@ -32,3 +32,8 @@ google-services.json
 
 # Android Profiling
 *.hprof
+
+
+.claude/plans
+scripts/
+graphify-out/
