@@ -25,4 +25,4 @@ The first version focuses on autonomous navigation along a predefined route and 
 
 ## Documentation
 
-The autonomous taxi agent will be fully documented in Markdown files and accessible via the **[documentation.md](docs/documentation.md)** folder in this repository.
+The autonomous taxi agent will be fully documented in Markdown files and accessible via the **[documentation.pdf](docs/documentation.pdf)** folder in this repository.
